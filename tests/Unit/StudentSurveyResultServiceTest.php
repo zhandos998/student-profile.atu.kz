@@ -247,6 +247,66 @@ class StudentSurveyResultServiceTest extends TestCase
         }
     }
 
+    public function test_duplicate_whole_answers_preserve_scores_and_interpretations(): void
+    {
+        $hads = [
+            'часто', 'да, но не очень сильно', 'иногда', 'иногда', 'совсем нет', 'совсем нет', 'часто',
+            'в очень малой степени', 'да, безусловно', 'иногда', 'совсем нет',
+            'возможно стал(а) уделять меньше внимания', 'как обычно', 'часто',
+        ];
+        $cases = [
+            ['Шкала самооценки Розенберга', array_fill(0, 10, 'Полностью согласен')],
+            ['Шкала самооценки Розенберга', array_fill(0, 10, 'Толық келісемін')],
+            ['Тест «СЛ-19»', array_fill(0, 19, 'да')],
+            ['Тест «СЛ-19»', array_fill(0, 19, 'жоқ')],
+            ['Тест «СЛ-19»', array_fill(0, 19, 'иә')],
+            ['Шкала тревоги и депрессии (HADS)', $hads],
+            ['Тест «Шкала адаптации»', array_fill(0, 16, 'Да – 2 балла')],
+            ['Опросник С.Г. Корчагиной «Одиночество»', array_fill(0, 12, 'всегда — 4')],
+            ['Шкала психологического стресса', array_fill(0, 25, '8 – постоянно')],
+            ['Тест Пять черт характера С. Грачева. Опросники по психологии личности.', array_fill(0, 30, 'а) да,')],
+            ['PGSI', array_fill(0, 9, '1 — Иногда')],
+        ];
+
+        foreach ($cases as [$name, $answers]) {
+            $canonical = $this->summary($name, array_map(fn ($answer) => ['answer' => $answer], $answers));
+            $this->assertSame('calculated', $canonical['status']);
+            foreach ([2, 3] as $copies) {
+                $duplicated = array_map(fn ($answer) => ['answer' => implode(', ', array_fill(0, $copies, $answer))], $answers);
+                $this->assertSame($canonical, $this->summary($name, $duplicated), $name);
+            }
+        }
+    }
+
+    public function test_duplicate_answers_in_temperament_blocks_become_one_correct_result(): void
+    {
+        $blocks = [];
+        foreach (['I' => 20, 'II' => 20, 'III' => 21, 'IV' => 20] as $number => $count) {
+            $blocks[] = ['name' => $number.' блок', 'questions' => array_fill(0, $count, ['answer' => 'нет'])];
+        }
+        $service = app(StudentSurveyResultService::class);
+        $canonical = $service->summarizeAll($blocks, 'ru');
+        foreach ($blocks as &$block) {
+            $block['questions'] = array_map(fn ($question) => ['answer' => 'нет, нет, нет'], $block['questions']);
+        }
+        unset($block);
+
+        $this->assertSame('calculated', $canonical[0]['status']);
+        $this->assertSame($canonical, $service->summarizeAll($blocks, 'ru'));
+    }
+
+    public function test_case_and_whitespace_in_duplicates_are_handled_without_guessing_conflicting_answers(): void
+    {
+        $canonical = $this->summary('Тест «СЛ-19»', array_fill(0, 19, ['answer' => 'да']));
+        $this->assertSame($canonical, $this->summary('Тест «СЛ-19»', array_fill(0, 19, ['answer' => " ДА,\u{00A0}да "])));
+
+        foreach (['да, нет', 'да, да, нет', 'нет, да, нет', 'неизвестно, неизвестно', '', null] as $answer) {
+            $result = $this->summary('Тест «СЛ-19»', array_fill(0, 19, ['answer' => $answer]));
+            $this->assertSame('incomplete', $result['status']);
+            $this->assertSame([], $result['metrics']);
+        }
+    }
+
     private function summary(string $name, array $questions): array
     {
         return app(StudentSurveyResultService::class)->summarize([

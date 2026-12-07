@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\StudentProfile;
 use App\Models\StudentSurveyResultSnapshot;
 use App\Models\User;
+use App\Services\StudentSurveyResultStore;
 use App\Services\StudentSurveySynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -147,6 +148,38 @@ class SyncStudentSurveysCommandTest extends TestCase
         $profile->update(['iin' => '234567890123']);
         $this->artisan('student-surveys:sync', ['--delay-ms' => 0])->assertSuccessful();
         Http::assertSentCount(3);
+    }
+
+    public function test_sync_recalculates_duplicate_answers_and_preserves_incomplete_history(): void
+    {
+        $this->configureSurveyApi();
+        $profile = $this->student('123456789012');
+        $store = app(StudentSurveyResultStore::class);
+        $store->synchronize($profile, $profile->iin, [[
+            'key' => 'self_esteem',
+            'name' => 'Шкала самооценки Розенберга',
+            'status' => 'incomplete',
+            'metrics' => [],
+            'message' => 'Недостаточно ответов для расчёта.',
+        ]]);
+        $old = StudentSurveyResultSnapshot::firstOrFail();
+        Http::fake(['*' => Http::response([
+            'iin' => $profile->iin,
+            'surveys' => [[
+                'survey_name' => 'Шкала самооценки Розенберга',
+                'questions' => array_fill(0, 10, ['answer' => 'Полностью согласен, Полностью согласен']),
+            ]],
+        ])]);
+
+        $this->artisan('student-surveys:sync', ['--limit' => 1, '--delay-ms' => 0])->assertSuccessful();
+
+        $this->assertDatabaseCount('student_survey_result_snapshots', 2);
+        $this->assertSame('incomplete', $old->fresh()->status);
+        $latest = $store->latest($profile, $profile->iin)['results'];
+        $this->assertCount(1, $latest);
+        $this->assertSame('calculated', $latest[0]['status']);
+        $this->assertSame(22, $latest[0]['metrics'][0]['score']);
+        Http::assertSentCount(1);
     }
 
     private function saveCompleteResults(StudentProfile $profile): void

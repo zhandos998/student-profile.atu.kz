@@ -25,7 +25,7 @@ class StudentSurveyResultService
         foreach ($surveys as $survey) {
             $number = $this->temperamentBlockNumber($survey['name'] ?? null);
             if ($number !== null) {
-                $blocks[$number] = $survey['questions'] ?? [];
+                $blocks[$number] = $this->normalizeAnswers($survey['questions'] ?? []);
             }
         }
 
@@ -41,6 +41,7 @@ class StudentSurveyResultService
                     ];
                     $formulaAdded = true;
                 }
+
                 continue;
             }
 
@@ -57,7 +58,7 @@ class StudentSurveyResultService
     public function summarize(array $survey): array
     {
         $name = $survey['name'] ?? null;
-        $questions = $survey['questions'] ?? [];
+        $questions = $this->normalizeAnswers($survey['questions'] ?? []);
 
         $key = match ($name) {
             'Шкала самооценки Розенберга', 'Розенбергтің өзін-өзі бағалау шкаласы' => 'self_esteem',
@@ -427,6 +428,28 @@ class StudentSurveyResultService
             'почти всегда', 'әрқашан дерлік' => 3,
             default => null,
         };
+    }
+
+    /**
+     * @param  array<int, array{answer: ?string}>  $questions
+     * @return array<int, array{answer: ?string}>
+     */
+    private function normalizeAnswers(array $questions): array
+    {
+        return array_map(function (array $question): array {
+            $answer = $question['answer'] ?? null;
+            if (! is_string($answer) || strlen($answer) > 4096) {
+                return $question;
+            }
+
+            $normalized = trim(preg_replace('/[\s\p{Z}]+/u', ' ', $answer) ?? $answer);
+            // Match a repeated whole option; commas inside a valid option must stay intact.
+            if (preg_match('/\A(.+?)(?:,\s*\1)+\z/iu', $normalized, $matches)) {
+                $question['answer'] = $matches[1];
+            }
+
+            return $question;
+        }, $questions);
     }
 
     /**
