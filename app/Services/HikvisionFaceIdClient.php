@@ -13,12 +13,7 @@ class HikvisionFaceIdClient
     public function submit(array $student, UploadedFile $photo): string
     {
         $orgCode = $this->orgCode($student);
-        $photoData = $photo->get();
-
-        if ($photoData === false || $photoData === '') {
-            throw new RuntimeException('Не удалось прочитать фото для Face ID.');
-        }
-
+        $photoData = app(HikvisionPhoto::class)->jpeg($photo);
         $faceData = base64_encode($photoData);
         $year = now()->year;
         $payload = [

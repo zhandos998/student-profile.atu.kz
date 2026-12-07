@@ -8,6 +8,7 @@ use App\Models\StudentProfile;
 use App\Models\StudentServiceRequest;
 use App\Models\User;
 use App\Services\AcademicDirectory;
+use App\Services\HikvisionPhoto;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -259,6 +260,12 @@ class StudentServiceRequestTest extends TestCase
         $this->sendFaceIdAsStaff()->assertSessionHas('status', 'face-id-synced');
 
         Http::assertSentCount(3);
+        $requests = Http::recorded();
+        $faceData = $requests[0][0]['faces'][0]['faceData'];
+        $this->assertSame($faceData, $requests[2][0]['faceData']);
+        $jpeg = base64_decode($faceData, true);
+        $this->assertSame('image/jpeg', getimagesizefromstring($jpeg)['mime']);
+        $this->assertLessThanOrEqual(HikvisionPhoto::MAX_BYTES, strlen($jpeg));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/person/face/update')
             && $request['personId'] === 'person-123'
             && base64_decode($request['faceData'], true) !== false);
