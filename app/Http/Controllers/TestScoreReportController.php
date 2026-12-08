@@ -36,10 +36,20 @@ class TestScoreReportController extends Controller
         $filters = $this->filters($request);
         $query = $this->snapshots($filters);
         $studentCount = (clone $query)->distinct()->count('student_profile_id');
-        $testCounts = $this->snapshots([...$filters, 'test' => ''])
-            ->selectRaw('student_profile_id, COUNT(*) AS test_count')
-            ->groupBy('student_profile_id')
-            ->pluck('test_count', 'student_profile_id');
+        $testCounts = [];
+        $scaleCounts = [];
+        $scaleCount = 0;
+        foreach ($this->snapshots([...$filters, 'test' => ''])
+            ->select(['id', 'student_profile_id', 'survey_key', 'metrics'])
+            ->lazyById(500) as $snapshot) {
+            $profileId = $snapshot->student_profile_id;
+            $metricCount = count($snapshot->metrics ?? []);
+            $testCounts[$profileId] = ($testCounts[$profileId] ?? 0) + 1;
+            $scaleCounts[$profileId] = ($scaleCounts[$profileId] ?? 0) + $metricCount;
+            if ($filters['test'] === '' || $snapshot->survey_key === $filters['test']) {
+                $scaleCount += $metricCount;
+            }
+        }
         $snapshots = $query
             ->with(['studentProfile.user', 'studentProfile.studentGroup'])
             ->orderBy('id')
@@ -49,6 +59,7 @@ class TestScoreReportController extends Controller
             ->through(fn (StudentSurveyResultSnapshot $snapshot): array => [
                 ...$this->row($snapshot),
                 'completed_tests' => (int) ($testCounts[$snapshot->student_profile_id] ?? 0),
+                'completed_scales' => (int) ($scaleCounts[$snapshot->student_profile_id] ?? 0),
             ]);
 
         return Inertia::render('Reports/TestScores', [
@@ -56,6 +67,7 @@ class TestScoreReportController extends Controller
             'filters' => $filters,
             'tests' => self::TESTS,
             'studentCount' => $studentCount,
+            'scaleCount' => $scaleCount,
             'testCount' => count(self::TESTS),
             'indexUrl' => route('reports.test-scores.index'),
             'exportUrl' => route('reports.test-scores.export', $filters),

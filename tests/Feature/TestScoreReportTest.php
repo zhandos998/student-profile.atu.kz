@@ -118,6 +118,47 @@ class TestScoreReportTest extends TestCase
         $this->actingAs($dit)->get(route('reports.test-scores.index'))->assertOk();
     }
 
+    public function test_report_counts_scales_separately_from_tests(): void
+    {
+        $this->seed(RoleSeeder::class);
+        $psychologist = $this->user(Role::ADMINISTRATION, 'Психолог');
+        $student = $this->user(Role::STUDENT, 'Студент');
+        $profile = StudentProfile::query()->create([
+            'user_id' => $student->id,
+            'full_name' => 'Scale count student',
+            'iin' => '123456789012',
+        ]);
+
+        $this->snapshot($profile, 'hads', 99);
+        foreach (['self_esteem' => 1, 'adaptation' => 2, 'hads' => 2, 'loneliness' => 1,
+            'stress' => 1, 'temperament_formula' => 4, 'five_traits' => 5] as $key => $count) {
+            $snapshot = $this->snapshot($profile, $key, 0);
+            $snapshot->update(['metrics' => array_map(
+                fn (int $index): array => ['label' => 'Scale '.$index, 'score' => 0],
+                range(1, $count),
+            )]);
+        }
+        $this->snapshot($profile, 'sl19', 1)->update(['status' => 'incomplete']);
+        $this->snapshot($profile, 'hads', 99, '999999999999');
+        $this->snapshot($profile, 'unknown_test', 99);
+
+        $this->actingAs($psychologist)
+            ->get(route('reports.test-scores.index', ['q' => $profile->iin]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('snapshots.total', 7)
+                ->where('scaleCount', 16)
+                ->where('studentCount', 1)
+                ->where('snapshots.data.0.completed_tests', 7)
+                ->where('snapshots.data.0.completed_scales', 16));
+
+        $this->get(route('reports.test-scores.index', ['q' => $profile->iin, 'test' => 'hads']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('snapshots.total', 1)
+                ->where('scaleCount', 2)
+                ->where('snapshots.data.0.completed_tests', 7)
+                ->where('snapshots.data.0.completed_scales', 16));
+    }
+
     public function test_report_paginates_results_and_keeps_filters_and_counts(): void
     {
         $this->seed(RoleSeeder::class);
@@ -143,12 +184,15 @@ class TestScoreReportTest extends TestCase
                 ->where('snapshots.from', 21)
                 ->where('snapshots.to', 23)
                 ->where('studentCount', 23)
+                ->where('scaleCount', 23)
                 ->where('snapshots.data.0.completed_tests', 1)
+                ->where('snapshots.data.0.completed_scales', 1)
                 ->where('snapshots.prev_page_url', fn ($url) => str_contains($url, 'q=Pagination') && str_contains($url, 'test=hads')));
 
         $this->get(route('reports.test-scores.index', ['q' => 'no matches']))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('snapshots.total', 0)
+                ->where('scaleCount', 0)
                 ->where('studentCount', 0));
     }
 
@@ -180,9 +224,9 @@ class TestScoreReportTest extends TestCase
         ]);
     }
 
-    private function snapshot(StudentProfile $profile, string $key, int $score, ?string $iin = null): void
+    private function snapshot(StudentProfile $profile, string $key, int $score, ?string $iin = null): StudentSurveyResultSnapshot
     {
-        StudentSurveyResultSnapshot::query()->create([
+        return StudentSurveyResultSnapshot::query()->create([
             'student_profile_id' => $profile->id,
             'source_iin' => $iin ?? $profile->iin,
             'survey_key' => $key,

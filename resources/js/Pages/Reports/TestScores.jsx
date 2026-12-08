@@ -6,6 +6,7 @@ export default function TestScores({
     filters,
     tests,
     studentCount,
+    scaleCount,
     testCount,
     indexUrl,
     exportUrl,
@@ -95,6 +96,7 @@ export default function TestScores({
                         </h3>
                         <div className="flex flex-wrap gap-4 text-sm text-[#274f93]">
                             <span><span>Результатов тестов:</span> <strong>{snapshots.total}</strong></span>
+                            <span><span>Шкал:</span> <strong>{scaleCount}</strong></span>
                             <span><span>Студентов:</span> <strong>{studentCount}</strong></span>
                         </div>
                     </div>
@@ -136,6 +138,9 @@ export default function TestScores({
                                             </div>
                                             <div className="mt-1 text-xs text-[#355da8]">
                                                 <span>Рассчитано тестов:</span> {row.completed_tests} <span>из</span> {testCount}
+                                            </div>
+                                            <div className="mt-1 text-xs text-[#355da8]">
+                                                <span>Шкал:</span> {row.completed_scales}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 align-top text-gray-600">
