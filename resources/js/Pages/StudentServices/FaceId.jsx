@@ -27,7 +27,7 @@ const unsuitablePhotoRules = [
 ];
 
 export default function FaceId({ initial, academicOptions = {}, hasOpenRequest }) {
-    const form = useForm({ ...initial, service_type: "face_id", photo: null });
+    const form = useForm({ ...initial, photo: null });
     const [previewUrl, setPreviewUrl] = useState(null);
     const faculties = withCurrentOption(academicOptions.faculties, form.data.faculty);
     const specialties = specialtiesForFaculty(academicOptions.specialties, form.data.faculty, form.data.specialty);
@@ -52,7 +52,7 @@ export default function FaceId({ initial, academicOptions = {}, hasOpenRequest }
             return;
         }
 
-        form.post(route("student-services.store"), { forceFormData: true });
+        form.post(route("student-services.face-id.store"), { forceFormData: true });
     };
 
     return (

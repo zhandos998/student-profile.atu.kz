@@ -1148,6 +1148,56 @@ class StudentServiceRequestTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_service_specific_endpoints_set_type_without_trusting_the_form(): void
+    {
+        Storage::fake('local');
+        Http::preventStrayRequests();
+
+        foreach (['id-card' => StudentServiceRequest::ID_CARD, 'face-id' => StudentServiceRequest::FACE_ID] as $path => $type) {
+            foreach (['missing', 'empty', 'wrong'] as $case) {
+                $student = $this->user(Role::STUDENT);
+                $iin = sprintf('%012d', $student->id);
+                if ($type === StudentServiceRequest::FACE_ID) {
+                    $this->ownFaceIdProfile($student, $iin);
+                }
+                $data = $type === StudentServiceRequest::ID_CARD ? $this->idCardData() : $this->faceIdData($iin);
+                unset($data['service_type']);
+                if ($case !== 'missing') {
+                    $data['service_type'] = $case === 'empty' ? '' : 'invalid';
+                }
+
+                $this->actingAs($student)
+                    ->post(route('student-services.'.$path.'.store'), $data)
+                    ->assertRedirect(route('student-services.index'))
+                    ->assertSessionHasNoErrors();
+
+                $this->assertDatabaseHas('student_service_requests', [
+                    'student_id' => $student->id,
+                    'service_type' => $type,
+                    'status' => StudentServiceRequest::PENDING,
+                ]);
+            }
+        }
+
+        $this->assertDatabaseCount('student_service_requests', 6);
+        Http::assertNothingSent();
+    }
+
+    public function test_service_specific_endpoints_keep_student_only_access_and_validation(): void
+    {
+        foreach (['id-card', 'face-id'] as $path) {
+            $url = route('student-services.'.$path.'.store');
+            $this->post($url)->assertRedirect(route('login'));
+            $this->actingAs($this->user(Role::ADMINISTRATOR_DIT))->post($url)->assertForbidden();
+            $this->actingAs($this->user(Role::STUDENT))->post($url)
+                ->assertSessionHasErrors(['iin', 'photo'])
+                ->assertSessionDoesntHaveErrors('service_type');
+            auth()->forgetGuards();
+        }
+
+        $this->assertDatabaseCount('student_service_requests', 0);
+    }
+
     private function sendFaceIdAsStaff(): TestResponse
     {
         $previous = auth()->user();

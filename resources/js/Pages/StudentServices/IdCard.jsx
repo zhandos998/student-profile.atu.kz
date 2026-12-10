@@ -38,7 +38,7 @@ const paymentSteps = [
 ];
 
 export default function IdCard({ initial, hasOpenRequest, academicOptions = {} }) {
-    const form = useForm({ ...initial, service_type: 'id_card', photo: null, receipt: null });
+    const form = useForm({ ...initial, photo: null, receipt: null });
     const [showPaymentQr, setShowPaymentQr] = useState(false);
     const [sourceUrl, setSourceUrl] = useState(null);
     const [previewUrl, setPreviewUrl] = useState(null);
@@ -109,7 +109,7 @@ export default function IdCard({ initial, hasOpenRequest, academicOptions = {} }
             return;
         }
 
-        form.post(route('student-services.store'), { forceFormData: true });
+        form.post(route('student-services.id-card.store'), { forceFormData: true });
     };
 
     const inputClass = 'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-[#355da8] focus:ring-[#355da8]';

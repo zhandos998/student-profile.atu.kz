@@ -82,7 +82,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/services', [StudentServiceRequestController::class, 'index'])->name('student-services.index');
     Route::get('/services/id-card', [StudentServiceRequestController::class, 'createIdCard'])->name('student-services.id-card.create');
+    Route::post('/services/id-card', [StudentServiceRequestController::class, 'storeIdCard'])->name('student-services.id-card.store');
     Route::get('/services/face-id', [StudentServiceRequestController::class, 'createFaceId'])->name('student-services.face-id.create');
+    Route::post('/services/face-id', [StudentServiceRequestController::class, 'storeFaceId'])->name('student-services.face-id.store');
     Route::get('/services/requests/{studentServiceRequest}', [StudentServiceRequestController::class, 'show'])->name('student-services.show');
     Route::post('/services/requests/{studentServiceRequest}/hikvision', [StudentServiceRequestController::class, 'sendToHikvision'])->name('student-services.hikvision.store');
     Route::post('/services/requests/{studentServiceRequest}/barcode', [StudentServiceRequestController::class, 'registerLibraryBarcode'])->name('student-services.library-barcode.store');

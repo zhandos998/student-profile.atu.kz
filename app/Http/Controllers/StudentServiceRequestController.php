@@ -331,6 +331,20 @@ class StudentServiceRequestController extends Controller
         ]);
     }
 
+    public function storeIdCard(Request $request): RedirectResponse
+    {
+        $request->merge(['service_type' => StudentServiceRequest::ID_CARD]);
+
+        return $this->store($request);
+    }
+
+    public function storeFaceId(Request $request): RedirectResponse
+    {
+        $request->merge(['service_type' => StudentServiceRequest::FACE_ID]);
+
+        return $this->store($request);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
